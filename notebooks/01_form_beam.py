@@ -10,9 +10,10 @@ def _():
     import marimo as mo
     import matplotlib.pyplot as plt
     import numpy as np
+    from matplotlib.colors import LogNorm
     from scipy import special, stats
 
-    return mo, np, plt, special, stats
+    return LogNorm, mo, np, plt, special, stats
 
 
 @app.cell(hide_code=True)
@@ -30,8 +31,7 @@ def _(mo):
     ## 1. Parameters and limit state
 
     $$g(X_1,X_2)=X_2-\frac{L_1L_2}{(L_1+L_2)Z_p}X_1.$$
-    Failure is defined by $g\leq0$. Independence is assumed, consistent with the
-    product of the marginal densities used in the original code.
+    Failure is defined by $g\leq0$. $X_1$ and $X_2$ are assumed to be independent.
     """)
 
 
@@ -70,6 +70,42 @@ def _(np, stats):
     )
 
 
+@app.cell
+def _(
+    EX2,
+    LogNorm,
+    X2_min,
+    load_distribution,
+    np,
+    plt,
+    sX2,
+    stress_distribution,
+    stress_factor,
+):
+    _x = np.linspace(35, 100, 101)
+    _y = np.linspace(X2_min, EX2 + 8 * sX2, 101)
+    _xx, _yy = np.meshgrid(_x, _y)
+    fig_physical, _ax = plt.subplots(figsize=(7, 5))
+    _ax.contour(
+        _xx,
+        _yy,
+        np.maximum(load_distribution.pdf(_xx) * stress_distribution.pdf(_yy), 1e-300),
+        levels=np.logspace(-10, -5, 11),
+        norm=LogNorm(),
+        cmap="viridis",
+    )
+    _ax.plot(_x, stress_factor * _x, color="black", lw=2, label="g(X1, X2) = 0")
+    _ax.set(
+        xlabel="Load X1 [N]",
+        ylabel="Limit stress X2 [Pa]",
+        title="Physical space: limit state and joint PDF",
+        ylim=(_y[0], _y[-1]),
+    )
+    _ax.legend()
+    fig_physical.tight_layout()
+    fig_physical
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -83,8 +119,7 @@ def _(mo):
     \frac{\partial x_i}{\partial z_i}.$$
 
     The Gumbel density is $f(x)=b^{-1}\exp[-t-\exp(-t)]$, where
-    $t=(x-\mu)/b$. This corrects a sign error in the original explanatory text.
-    The transformation uses `log_ndtr` to reduce rounding errors in the normal CDF.
+    $t=(x-\mu)/b$. The transformation uses `log_ndtr` to reduce rounding errors in the normal CDF.
     """)
 
 
@@ -114,31 +149,6 @@ def _(X2_min, beta_X1, g, m_X2, mu_X1, np, sigma_X2, special, stats, stress_fact
     return grad_h_FD, grad_h_exact, h, x1, x2
 
 
-@app.cell
-def _(EX2, X2_min, load_distribution, np, plt, sX2, stress_distribution, stress_factor):
-    _x = np.linspace(35, 100, 101)
-    _y = np.linspace(X2_min, EX2 + 8 * sX2, 101)
-    _xx, _yy = np.meshgrid(_x, _y)
-    fig_physical, _ax = plt.subplots(figsize=(7, 5))
-    _ax.contour(
-        _xx,
-        _yy,
-        load_distribution.pdf(_xx) * stress_distribution.pdf(_yy),
-        levels=np.logspace(-10, -5, 11),
-        cmap="viridis",
-    )
-    _ax.plot(_x, stress_factor * _x, color="black", lw=2, label="g(X1, X2) = 0")
-    _ax.set(
-        xlabel="Load X1 [N]",
-        ylabel="Limit stress X2 [Pa]",
-        title="Physical space: limit state and joint PDF",
-        ylim=(_y[0], _y[-1]),
-    )
-    _ax.legend()
-    fig_physical.tight_layout()
-    fig_physical
-
-
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -149,8 +159,8 @@ def _(mo):
     \mathbf z_{k+1}=-\beta_k\boldsymbol\alpha_k.$$
 
     The iterations start at the origin and stop when
-    $|\beta_k-\beta_{k-1}|<10^{-3}$, as in the original code.
-    A maximum iteration count and checks for invalid values have been added.
+    $|\beta_k-\beta_{k-1}|<10^{-3}$. A maximum iteration count and checks for
+    invalid values are included.
     $\boldsymbol\alpha$ is the normalized gradient pointing toward the safe domain.
     """)
 
@@ -216,13 +226,14 @@ def _(grad_h_FD, grad_h_exact, gradient_choice, h, np, stats):
 def _(form_result, mo, x1, x2):
     _r = form_result
     mo.md(f"""
-    **Reliability index** β = {_r["beta"]:.8f}
-    **FORM probability of failure** P_f = {_r["pf"]:.8e}
-    **Design point (standard normal space)** z* = ({_r["z"][0]:.6f}, {_r["z"][1]:.6f})
-    **Design point (physical space)** X* = ({x1(_r["z"][0]):.6f} N, {x2(_r["z"][1]):.6f} Pa)
-    **Iterations** {len(_r["history"])} / **Limit-state residual** h(z*) = {_r["residual"]:.6g} Pa
+    - **Reliability index** β = {_r["beta"]:.8f}
+    - **FORM probability of failure** P_f = {_r["pf"]:.8e}
+    - **Design point (standard normal space)** z* = ({_r["z"][0]:.6f}, {_r["z"][1]:.6f})
+    - **Design point (physical space)** X* = ({x1(_r["z"][0]):.6f} N, {x2(_r["z"][1]):.6f} Pa)
+    - **Iterations** {len(_r["history"])}
+    - **Limit-state residual** h(z*) = {_r["residual"]:.6g} Pa
 
-    The original stopping criterion checks only the change in β, so the residual
+    The stopping criterion checks only the change in β, so the residual
     is also displayed for inspection. The probability of failure is evaluated
     using `norm.sf(beta)`.
     """)
@@ -234,7 +245,7 @@ def _(form_result, mo):
 
 
 @app.cell
-def _(form_result, h, np, plt):
+def _(LogNorm, form_result, h, np, plt):
     _xx, _yy = np.meshgrid(np.linspace(-5, 5, 1001), np.linspace(-5, 5, 1001))
     _zz = np.stack((_xx, _yy), axis=-1)
     fig_normal, _ax = plt.subplots(figsize=(7, 6))
@@ -243,6 +254,7 @@ def _(form_result, h, np, plt):
         _yy,
         np.exp(-0.5 * (_xx**2 + _yy**2)) / (2 * np.pi),
         levels=np.logspace(-5, -1, 6),
+        norm=LogNorm(),
         cmap="viridis",
     )
     _ax.contour(_xx, _yy, h(_zz), levels=[0], colors="black", linewidths=2)
