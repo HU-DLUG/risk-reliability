@@ -136,6 +136,8 @@ git pull
 uv sync
 ```
 
+Exercise sheets are published as PDF files in the `exercises/` directory (for example, `exercises/exercise-01.pdf`). New exercise sheets are received with `git pull` in the same way.
+
 After that, open the required notebook as usual:
 
 ```bash
